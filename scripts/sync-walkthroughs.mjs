@@ -3,7 +3,8 @@ import path from "path";
 import os from "os";
 import { execSync } from "child_process";
 
-const OUTPUT_PATH = "src/app/data/walkthroughs.json";
+const OTW_OUTPUT_PATH = "src/app/data/walkthroughs.json";
+const HMV_OUTPUT_PATH = "src/app/data/hackmyvm.json";
 
 function normalizeWalkthroughContent(content) {
   if (!content) return "";
@@ -58,7 +59,7 @@ function normalizeWalkthroughContent(content) {
   return content.replace(originalSection, normalizedLines.join("\n"));
 }
 
-function parseMarkdownWalkthrough(relPath, text) {
+function parseOverTheWireWalkthrough(relPath, text) {
   const normalizedPath = relPath.replace(/\\/g, "/");
   const parts = normalizedPath.split("/");
   const category = parts[0];
@@ -91,7 +92,6 @@ function parseMarkdownWalkthrough(relPath, text) {
     password = `${categoryLower}0`;
   }
 
-  // Rewrite relative image paths
   let normalizedMarkdown = text.replace(
     /!\[(.*?)\]\(images\/([^\)]+)\)/g,
     `![$1](https://raw.githubusercontent.com/azkbrqlna/OverTheWire-Walkthrough/main/${category}/images/$2)`
@@ -117,15 +117,156 @@ function parseMarkdownWalkthrough(relPath, text) {
   };
 }
 
-async function syncViaArchive() {
-  console.log("Fetching repository archive via curl/tar fallback...");
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "otw-sync-"));
+function rewriteHackMyVmImages(text, dirPath) {
+  const encodedDir = dirPath
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+  const baseRawUrl = encodedDir
+    ? `https://raw.githubusercontent.com/azkbrqlna/Hackmyvm-Walkthrough/main/${encodedDir}`
+    : `https://raw.githubusercontent.com/azkbrqlna/Hackmyvm-Walkthrough/main`;
+
+  const toRawUrl = (src) => {
+    const cleanSrc = src.trim().replace(/^\.\//, "");
+    if (/^https?:\/\//i.test(cleanSrc) || cleanSrc.startsWith("/")) {
+      return cleanSrc;
+    }
+    const encodedSrc = cleanSrc.split("/").map(encodeURIComponent).join("/");
+    return `${baseRawUrl}/${encodedSrc}`;
+  };
+
+  // Convert HTML <img ...> tags to markdown images so ImageLightbox renders them
+  let result = text.replace(/<img\b[^>]*>/gi, (tag) => {
+    const srcMatch = tag.match(/\bsrc=["']([^"']+)["']/i);
+    if (!srcMatch) return tag;
+    const altMatch = tag.match(/\balt=["']([^"']*)["']/i);
+    const alt = altMatch ? altMatch[1] : "";
+    return `![${alt}](${toRawUrl(srcMatch[1])})`;
+  });
+
+  // Rewrite relative markdown image paths ![alt](path)
+  result = result.replace(/!\[(.*?)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (full, alt, src) => {
+    return `![${alt}](${toRawUrl(src)})`;
+  });
+
+  return result;
+}
+
+function extractHackMyVmMetadata(text, fallbackMachine) {
+  const getTableField = (keys) => {
+    const pattern = new RegExp(`^\\|\\s*(?:${keys.join("|")})\\s*\\|\\s*([^|\\r\\n]+?)\\s*\\|`, "im");
+    const match = text.match(pattern);
+    return match ? match[1].trim() : "";
+  };
+
+  const titleMatch = text.match(/^#\s+(.+)$/m);
+  const title = titleMatch ? titleMatch[1].trim() : `HackMyVM: ${fallbackMachine}`;
+
+  const machine = getTableField(["Machine", "Mesin"]) || fallbackMachine;
+  const difficulty = getTableField(["Difficulty", "Kesulitan"]) || "General";
+  const services = getTableField(["Services", "Layanan"]).replace(/`/g, "");
+  const date = getTableField(["Date", "Tanggal"]);
+
+  // Extract first summary paragraph after leading metadata table
+  const withoutTitleAndTable = text
+    .replace(/^#\s+[^\r\n]+(?:\r?\n)+/, "")
+    .replace(/^(?:\|[^\r\n]+\|\r?\n)+(?:\r?\n)*/m, "")
+    .trim();
+  const firstParaLine = withoutTitleAndTable
+    .split(/\r?\n\r?\n/)
+    .map((p) => p.trim())
+    .find((p) => p && !p.startsWith("#") && !p.startsWith("```") && !p.startsWith("<img") && !p.startsWith("![") && !p.startsWith("|"));
+
+  const summary = firstParaLine
+    ? firstParaLine.replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").slice(0, 220)
+    : `Boot2Root walkthrough for ${machine} (${difficulty}) on HackMyVM.`;
+
+  return { title, machine, difficulty, services, date, summary };
+}
+
+function buildHackMyVmEntries(files) {
+  // Group markdown files by machine folder (e.g. "baby")
+  const byMachineDir = new Map();
+
+  for (const { path: rawPath, text } of files) {
+    const normalizedPath = rawPath.replace(/\\/g, "/");
+    const parts = normalizedPath.split("/");
+    const fileName = parts[parts.length - 1];
+    const dirPath = parts.slice(0, -1).join("/");
+    const machineKey = (dirPath || fileName.replace(/\.md$/i, "")).toLowerCase();
+
+    const isIdVariant = /(?:^|[-_])id\.md$/i.test(fileName);
+    const rewrittenContent = rewriteHackMyVmImages(text, dirPath);
+    const encodedPath = parts.map(encodeURIComponent).join("/");
+    const githubUrl = `https://github.com/azkbrqlna/Hackmyvm-Walkthrough/blob/main/${encodedPath}`;
+    const fallbackName = (parts[parts.length - 2] || fileName.replace(/\.md$/i, ""))
+      .replace(/[-_]+/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const meta = extractHackMyVmMetadata(rewrittenContent, fallbackName);
+
+    if (!byMachineDir.has(machineKey)) {
+      byMachineDir.set(machineKey, { en: null, id: null, machineKey });
+    }
+    const bucket = byMachineDir.get(machineKey);
+    const payload = { ...meta, githubUrl, content: rewrittenContent, sourceFile: normalizedPath };
+
+    if (isIdVariant) {
+      bucket.id = payload;
+    } else {
+      bucket.en = payload;
+    }
+  }
+
+  const entries = [];
+  for (const { en, id, machineKey } of byMachineDir.values()) {
+    const primary = en || id;
+    if (!primary) continue;
+
+    const slug = machineKey.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    entries.push({
+      id: `hackmyvm-${slug}`,
+      slug,
+      machine: primary.machine,
+      title: primary.title,
+      titleId: id?.title || null,
+      series: "HackMyVM",
+      difficulty: primary.difficulty,
+      services: primary.services,
+      date: primary.date,
+      summary: primary.summary,
+      summaryId: id?.summary || null,
+      sourceFile: primary.sourceFile,
+      githubUrl: primary.githubUrl,
+      githubUrlId: id?.githubUrl || null,
+      content: primary.content,
+      contentId: id?.content || null,
+    });
+  }
+
+  // Sort newest date first, then machine name alphabetically
+  entries.sort((a, b) => {
+    if (a.date && b.date && a.date !== b.date) {
+      return b.date.localeCompare(a.date);
+    }
+    return a.machine.localeCompare(b.machine);
+  });
+
+  return entries;
+}
+
+async function fetchRepoArchiveFiles(repoSlug) {
+  console.log(`[${repoSlug}] Fetching repository archive via curl/tar fallback...`);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-repo-"));
   try {
     const isWindows = process.platform === "win32";
     const curlCmd = isWindows ? "curl.exe" : "curl";
-    execSync(`${curlCmd} -sL https://github.com/azkbrqlna/OverTheWire-Walkthrough/archive/refs/heads/main.tar.gz | tar -xz -C "${tmpDir}"`);
+    execSync(`${curlCmd} -sL https://github.com/${repoSlug}/archive/refs/heads/main.tar.gz | tar -xz -C "${tmpDir}"`);
 
     const extractedDirs = fs.readdirSync(tmpDir);
+    if (!extractedDirs.length) {
+      throw new Error(`Archive extraction returned empty directory for ${repoSlug}`);
+    }
     const rootDir = path.join(tmpDir, extractedDirs[0]);
 
     function getMdFiles(dir) {
@@ -135,22 +276,20 @@ async function syncViaArchive() {
         const full = path.join(dir, item);
         const stat = fs.statSync(full);
         if (stat.isDirectory()) {
+          if (item.startsWith(".")) continue;
           results = results.concat(getMdFiles(full));
         } else if (item.endsWith(".md") && item.toLowerCase() !== "readme.md") {
-          results.push(path.relative(rootDir, full));
+          results.push(path.relative(rootDir, full).replace(/\\/g, "/"));
         }
       }
       return results;
     }
 
-    const mdFiles = getMdFiles(rootDir);
-    const parsed = [];
-    for (const rel of mdFiles) {
-      const full = path.join(rootDir, rel);
-      const text = fs.readFileSync(full, "utf-8");
-      parsed.push(parseMarkdownWalkthrough(rel, text));
-    }
-    return parsed;
+    const mdPaths = getMdFiles(rootDir).filter((p) => p.includes("/"));
+    return mdPaths.map((rel) => ({
+      path: rel,
+      text: fs.readFileSync(path.join(rootDir, rel), "utf-8"),
+    }));
   } finally {
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -158,14 +297,14 @@ async function syncViaArchive() {
   }
 }
 
-async function syncViaGitHubApi() {
-  console.log("Fetching repository tree from GitHub API...");
+async function fetchRepoApiFiles(repoSlug) {
+  console.log(`[${repoSlug}] Fetching repository tree from GitHub API...`);
   const headers = {
     "User-Agent": "Portfolio-Sync-Agent",
     ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
   };
 
-  const rawTreeRes = await fetch("https://api.github.com/repos/azkbrqlna/OverTheWire-Walkthrough/git/trees/main?recursive=1", {
+  const rawTreeRes = await fetch(`https://api.github.com/repos/${repoSlug}/git/trees/main?recursive=1`, {
     headers,
   });
 
@@ -178,50 +317,70 @@ async function syncViaGitHubApi() {
     (f) => f.path.endsWith(".md") && !f.path.toLowerCase().endsWith("readme.md") && f.path.includes("/")
   );
 
-  const parsedWalkthroughs = [];
-
+  const files = [];
   for (const file of mdFiles) {
     const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
-    const rawUrl = `https://raw.githubusercontent.com/azkbrqlna/OverTheWire-Walkthrough/main/${encodedPath}`;
+    const rawUrl = `https://raw.githubusercontent.com/${repoSlug}/main/${encodedPath}`;
     const res = await fetch(rawUrl, { headers });
     if (!res.ok) {
       console.warn(`Failed to fetch ${rawUrl}: ${res.status}`);
       continue;
     }
-    const text = await res.text();
-    parsedWalkthroughs.push(parseMarkdownWalkthrough(file.path, text));
+    files.push({ path: file.path, text: await res.text() });
   }
 
-  return parsedWalkthroughs;
+  return files;
 }
 
-async function syncWalkthroughs() {
-  let parsedWalkthroughs = [];
-
+async function fetchRepoFiles(repoSlug) {
   try {
-    parsedWalkthroughs = await syncViaGitHubApi();
+    return await fetchRepoApiFiles(repoSlug);
   } catch (apiErr) {
-    console.warn(`GitHub API notice (${apiErr.message}). Using repository archive fallback...`);
-    parsedWalkthroughs = await syncViaArchive();
+    console.warn(`[${repoSlug}] GitHub API notice (${apiErr.message}). Using repository archive fallback...`);
+    return await fetchRepoArchiveFiles(repoSlug);
   }
+}
 
-  parsedWalkthroughs.sort((a, b) => {
-    if (a.category !== b.category) {
-      return a.category.localeCompare(b.category);
+async function syncTarget({ repoSlug, outputPath, transform }) {
+  try {
+    const files = await fetchRepoFiles(repoSlug);
+    const parsed = transform(files);
+    fs.writeFileSync(outputPath, JSON.stringify(parsed, null, 2), "utf-8");
+    console.log(`Synced ${parsed.length} items from ${repoSlug} into ${outputPath} successfully!`);
+  } catch (err) {
+    console.warn(`[${repoSlug}] Sync warning:`, err.message);
+    if (fs.existsSync(outputPath)) {
+      console.warn(`Using existing cached ${outputPath} to continue build.`);
+      return;
     }
-    return a.levelFrom - b.levelFrom;
+    throw err;
+  }
+}
+
+async function syncAllWalkthroughs() {
+  await syncTarget({
+    repoSlug: "azkbrqlna/OverTheWire-Walkthrough",
+    outputPath: OTW_OUTPUT_PATH,
+    transform: (files) => {
+      const items = files.map((f) => parseOverTheWireWalkthrough(f.path, f.text));
+      items.sort((a, b) => {
+        if (a.category !== b.category) {
+          return a.category.localeCompare(b.category);
+        }
+        return a.levelFrom - b.levelFrom;
+      });
+      return items;
+    },
   });
 
-  fs.writeFileSync(OUTPUT_PATH, JSON.stringify(parsedWalkthroughs, null, 2), "utf-8");
-  console.log(`Synced ${parsedWalkthroughs.length} walkthroughs across categories into ${OUTPUT_PATH} successfully!`);
+  await syncTarget({
+    repoSlug: "azkbrqlna/Hackmyvm-Walkthrough",
+    outputPath: HMV_OUTPUT_PATH,
+    transform: buildHackMyVmEntries,
+  });
 }
 
-syncWalkthroughs().catch((err) => {
-  console.warn("Sync warning:", err.message);
-  if (fs.existsSync(OUTPUT_PATH)) {
-    console.warn("Using existing cached walkthroughs.json to continue build.");
-    process.exit(0);
-  }
-  console.error("Sync failed and no cached file found.");
+syncAllWalkthroughs().catch((err) => {
+  console.error("Sync failed:", err.message);
   process.exit(1);
 });

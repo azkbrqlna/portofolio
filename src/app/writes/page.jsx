@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, Suspense, useCallback, useRef } from "react";
+import React, { useState, useMemo, useEffect, Suspense, useCallback, useRef, useId } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   WRITES_PLATFORMS,
   getPlatformById,
@@ -65,11 +66,91 @@ function CopyButton({ text, label = "Copy" }) {
   );
 }
 
+function MermaidBlock({ chart }) {
+  const rawId = useId();
+  const diagramId = `mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [svg, setSvg] = useState("");
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function renderChart() {
+      try {
+        const mermaid = (await import("mermaid")).default;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: "dark",
+          themeVariables: {
+            darkMode: true,
+            background: "#07080b",
+            primaryColor: "#161822",
+            primaryTextColor: "#e8e8f0",
+            primaryBorderColor: "#d4a853",
+            lineColor: "#d4a853",
+            secondaryColor: "#11131a",
+            tertiaryColor: "#0c0d12",
+            edgeLabelBackground: "#0c0d12",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+          },
+        });
+        const { svg: renderedSvg } = await mermaid.render(diagramId, chart);
+        if (active) {
+          setSvg(renderedSvg);
+          setError(false);
+        }
+      } catch {
+        if (active) setError(true);
+      }
+    }
+    renderChart();
+    return () => {
+      active = false;
+    };
+  }, [chart, diagramId]);
+
+  if (error) {
+    return (
+      <div className="my-5 rounded-lg border border-white/[0.08] bg-[#07080b] overflow-hidden max-w-full">
+        <div className="px-3.5 py-1.5 border-b border-white/[0.06] bg-white/[0.02]">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-white/40">
+            mermaid
+          </span>
+        </div>
+        <pre className="p-3.5 sm:p-4 overflow-x-auto text-xs font-mono leading-relaxed text-emerald-400/90">
+          <code>{chart}</code>
+        </pre>
+      </div>
+    );
+  }
+
+  return (
+    <div className="my-6 rounded-lg border border-white/[0.08] bg-[#07080b]/90 overflow-hidden max-w-full">
+      <div className="px-3.5 py-1.5 border-b border-white/[0.06] bg-white/[0.02] flex items-center justify-between">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-white/40">
+          attack path // flowchart
+        </span>
+      </div>
+      <div
+        className="p-4 overflow-x-auto flex items-center justify-center [&>svg]:max-w-full [&>svg]:h-auto"
+        dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
+      >
+        {!svg ? (
+          <span className="text-xs font-mono text-white/35 py-4">Rendering diagram...</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function CodeBlock({ children, className }) {
   const [copied, setCopied] = useState(false);
   const codeString = String(children).replace(/\n$/, "");
   const match = /language-(\w+)/.exec(className || "");
   const lang = match ? match[1] : "bash";
+
+  if (lang.toLowerCase() === "mermaid") {
+    return <MermaidBlock chart={codeString} />;
+  }
 
   const handleCopy = async () => {
     try {
@@ -224,24 +305,37 @@ function WritesContent() {
   const [activeLevelId, setActiveLevelId] = useState(levelParam || "");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isPlatformFolderOpen, setIsPlatformFolderOpen] = useState(true);
+  const [contentLang, setContentLang] = useState("en");
 
-  // Default: saat awal masuk ke walkthrough, folder 'bandit' terbuka (atau sesuai level aktif dari URL)
-  const [openFolderId, setOpenFolderId] = useState(() => {
-    if (levelParam?.startsWith("natas")) return "natas";
-    if (levelParam?.startsWith("bandit")) return "bandit";
-    return "bandit";
-  });
+  // Helper to resolve which folder owns a given item id
+  const findFolderForItem = useCallback(
+    (itemId) => {
+      if (!activePlatform?.folders?.length) return null;
+      if (itemId) {
+        const owner = activePlatform.folders.find((f) =>
+          f.items.some((i) => i.id === itemId)
+        );
+        if (owner) return owner.id;
+      }
+      return activePlatform.folders[0].id;
+    },
+    [activePlatform]
+  );
 
-  // Sinkronisasi folder yang terbuka jika pengguna berpindah materi (misal via tombol Next/Prev)
+  // Default: folder pertama (atau folder pemilik level dari URL) terbuka saat awal masuk
+  const [openFolderId, setOpenFolderId] = useState(() =>
+    findFolderForItem(levelParam)
+  );
+
+  // Sinkronisasi folder yang terbuka jika berpindah platform atau berpindah materi (misal via Next/Prev)
   useEffect(() => {
-    if (activeLevelId?.startsWith("natas")) {
-      setOpenFolderId("natas");
-    } else if (activeLevelId?.startsWith("bandit")) {
-      setOpenFolderId("bandit");
+    const targetFolder = findFolderForItem(activeLevelId || levelParam);
+    if (targetFolder) {
+      setOpenFolderId(targetFolder);
     }
-  }, [activeLevelId]);
+  }, [activeLevelId, levelParam, findFolderForItem]);
 
-  // Single-accordion toggle: ketika natas dibuka, bandit tertutup. Ketika bandit dibuka, natas tertutup.
+  // Single-accordion toggle: membuka satu folder akan menutup folder lainnya
   const toggleFolder = (folderId) => {
     setOpenFolderId((prev) => (prev === folderId ? null : folderId));
   };
@@ -261,21 +355,39 @@ function WritesContent() {
     );
   }, [allPlatformItems, activeLevelId]);
 
-  // Clean markdown content: strip duplicate leading h1 "# Title" and duplicate URL/User/Pass that are already in the top credentials bar
+  const hasIndonesianVersion = !!(
+    activeItem?.contentId &&
+    activeItem?.content &&
+    activeItem.contentId !== activeItem.content
+  );
+
+  const displayedTitle =
+    hasIndonesianVersion && contentLang === "id" && activeItem?.titleId
+      ? activeItem.titleId
+      : activeItem?.title;
+
+  const activeRawContent =
+    hasIndonesianVersion && contentLang === "id" && activeItem?.contentId
+      ? activeItem.contentId
+      : activeItem?.content;
+
+  // Clean markdown content: strip duplicate leading h1 "# Title", leading metadata table, and duplicate URL/User/Pass
   const cleanedContent = useMemo(() => {
-    if (!activeItem?.content) return "";
-    let c = activeItem.content;
+    if (!activeRawContent) return "";
+    let c = activeRawContent;
     // 1. Remove leading # Title
     c = c.replace(/^#\s+[^\r\n]+(?:\r?\n)+/, "");
-    // 2. Remove duplicate URL and starting credentials directly under ### Challenge only
+    // 2. Remove leading metadata table if present at the top (HackMyVM writeups)
+    c = c.replace(/^(?:\|[^\r\n]+\|\r?\n)+(?:\r?\n)*/i, "");
+    // 3. Remove duplicate URL and starting credentials directly under ### Challenge only
     c = c.replace(
       /(###\s*Challenge\s*(?:\r?\n)+)(?:\s*(?:\*\*)?URL:\s*https?:\/\/[^\s*\r\n]+(?:\*\*)?(?:\r?\n)*)?(?:\s*\*\*Username:\*\*\s*`?[^`\r\n*]+`?(?:\r?\n)*)?(?:\s*\*\*Password:\*\*\s*`?[^`\r\n*]+`?(?:\r?\n)*)?/i,
       "$1"
     );
-    // 3. Normalize Walkthrough steps to numbered lists
+    // 4. Normalize Walkthrough steps to numbered lists
     c = normalizeWalkthroughContent(c);
     return c.trim();
-  }, [activeItem?.content]);
+  }, [activeRawContent]);
 
   const currentIndex = allPlatformItems.findIndex((i) => i.id === activeItem?.id);
   const prevItem = currentIndex > 0 ? allPlatformItems[currentIndex - 1] : null;
@@ -441,6 +553,30 @@ function WritesContent() {
           {children}
         </blockquote>
       ),
+      table: ({ children }) => (
+        <div className="my-5 w-full overflow-x-auto rounded-lg border border-white/[0.08] bg-[#07080b]/60">
+          <table className="w-full text-left border-collapse text-xs sm:text-[13px] font-sans">
+            {children}
+          </table>
+        </div>
+      ),
+      thead: ({ children }) => (
+        <thead className="bg-white/[0.03] border-b border-white/[0.08] font-mono text-[11px] uppercase tracking-wider text-[#d4a853]">
+          {children}
+        </thead>
+      ),
+      tbody: ({ children }) => (
+        <tbody className="divide-y divide-white/[0.06]">{children}</tbody>
+      ),
+      tr: ({ children }) => (
+        <tr className="hover:bg-white/[0.02] transition-colors">{children}</tr>
+      ),
+      th: ({ children }) => (
+        <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">{children}</th>
+      ),
+      td: ({ children }) => (
+        <td className="px-3.5 py-2.5 text-white/75 align-top">{children}</td>
+      ),
       hr: () => <hr className="dotted-divider my-8" />,
     }),
     []
@@ -532,7 +668,9 @@ function WritesContent() {
                           </span>
                           {hasItems ? (
                             <span className="text-[10px] text-white/30 font-mono">
-                              {folder.items.length} levels
+                              {activePlatform?.id === "hackmyvm"
+                                ? `${folder.items.length} ${folder.items.length === 1 ? "machine" : "machines"}`
+                                : `${folder.items.length} levels`}
                             </span>
                           ) : (
                             <span className="text-[9px] px-1 py-0.5 rounded bg-white/[0.05] text-white/30 uppercase">
@@ -726,27 +864,62 @@ function WritesContent() {
               <article className="space-y-6">
                 {/* Title & Metadata */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 font-mono text-xs text-white/45 flex-wrap">
-                    <span>{activePlatform?.name}</span>
-                    <span className="text-white/20">·</span>
-                    <span className="text-[#d4a853]">{activeItem?.tag}</span>
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 font-mono text-xs text-white/45 flex-wrap">
+                      <span>{activePlatform?.name}</span>
+                      <span className="text-white/20">·</span>
+                      <span className="text-[#d4a853]">{activeItem?.tag}</span>
+                    </div>
+
+                    {hasIndonesianVersion && (
+                      <div
+                        className="inline-flex items-center rounded border border-white/[0.08] bg-white/[0.03] p-0.5 font-mono text-[11px]"
+                        role="group"
+                        aria-label="Language switch"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setContentLang("en")}
+                          className={`px-2 py-0.5 rounded transition-colors ${
+                            contentLang === "en"
+                              ? "bg-[#d4a853]/15 text-[#d4a853] font-semibold"
+                              : "text-white/45 hover:text-white"
+                          }`}
+                        >
+                          EN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setContentLang("id")}
+                          className={`px-2 py-0.5 rounded transition-colors ${
+                            contentLang === "id"
+                              ? "bg-[#d4a853]/15 text-[#d4a853] font-semibold"
+                              : "text-white/45 hover:text-white"
+                          }`}
+                        >
+                          ID
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <h1
                     className="text-2xl sm:text-3xl lg:text-4xl font-serif font-semibold text-[#e8e8f0] tracking-tight leading-tight"
                     style={{ fontFamily: "var(--font-playfair), 'Playfair Display', Georgia, serif" }}
                   >
-                    {activeItem?.title}
+                    {displayedTitle}
                   </h1>
                 </div>
 
                 {/* Target Information - Borderless, Clean, Responsive (No horizontal blowout) */}
                 {(activeItem?.challengeUrl ||
                   activeItem?.username ||
-                  activeItem?.password) && (
+                  activeItem?.password ||
+                  activeItem?.services ||
+                  activeItem?.date) && (
                   <div className="py-3 sm:py-3.5 border-y border-white/[0.08] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 font-mono text-xs">
-                    {/* URL row */}
-                    {activeItem.challengeUrl && (
+                    {/* URL row (OverTheWire) or Services row (HackMyVM) */}
+                    {activeItem.challengeUrl ? (
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span className="text-white/40 shrink-0">URL:</span>
                         <a
@@ -759,9 +932,16 @@ function WritesContent() {
                           <ExternalLink size={10} className="opacity-70 shrink-0" />
                         </a>
                       </div>
-                    )}
+                    ) : activeItem.services ? (
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span className="text-white/40 shrink-0">Services:</span>
+                        <span className="text-white/80 truncate" title={activeItem.services}>
+                          {activeItem.services}
+                        </span>
+                      </div>
+                    ) : null}
 
-                    {/* Credentials row */}
+                    {/* Credentials row (OverTheWire) or Date row (HackMyVM) */}
                     <div className="flex items-center gap-4 flex-wrap shrink-0">
                       {activeItem.username && (
                         <div className="flex items-center gap-1.5">
@@ -785,13 +965,25 @@ function WritesContent() {
                           <CopyButton text={activeItem.password} />
                         </div>
                       )}
+
+                      {activeItem.date && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-white/40">Date:</span>
+                          <span className="text-white/80 font-medium">
+                            {activeItem.date}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
 
                 {/* Markdown Body */}
                 <div className="pt-2 max-w-full">
-                  <ReactMarkdown components={markdownComponents}>
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={markdownComponents}
+                  >
                     {cleanedContent}
                   </ReactMarkdown>
                 </div>
@@ -873,13 +1065,13 @@ function WritesContent() {
 
             <hr className="dotted-divider" />
 
-            {/* List of Platforms with Real Data (Only OverTheWire) - Anti-card */}
+            {/* List of Platforms with Real Data - Anti-card */}
             <div className="space-y-4 pt-2">
               {WRITES_PLATFORMS.map((platform) => (
                 <article
                   key={platform.id}
                   onClick={() => goToPlatform(platform.id)}
-                  className="group cursor-pointer space-y-1.5 py-3 border-b border-white/[0.06] last:border-b-0 active:scale-[0.99] transition-all"
+                  className="group cursor-pointer space-y-1.5 py-3 border-b border-white/[0.06] last:border-b-0 transition-colors"
                 >
                   {/* Top Row: Name on Left, Tag & Level Count on Right */}
                   <div className="flex items-baseline justify-between gap-4">
@@ -888,7 +1080,14 @@ function WritesContent() {
                     </h3>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono text-xs text-[#d4a853]">
-                        {platform.count} {platform.id === "portswigger" ? "labs" : "levels"}
+                        {platform.count}{" "}
+                        {platform.id === "hackmyvm"
+                          ? platform.count === 1
+                            ? "machine"
+                            : "machines"
+                          : platform.id === "portswigger"
+                            ? "labs"
+                            : "levels"}
                       </span>
                       <span className="font-mono text-xs text-white/40">
                         {platform.tag}

@@ -1,4 +1,5 @@
 import walkthroughs from "./walkthroughs.json";
+import hackmyvmMachines from "./hackmyvm.json";
 
 const levelSummaries = {
   0: "Inspect HTML comments in raw source to recover next level credentials.",
@@ -107,6 +108,51 @@ const otwFolders = allCategories.map((cat) => {
 
 export const NATAS_ITEMS = itemsByCategory["natas"] || [];
 export const BANDIT_ITEMS = itemsByCategory["bandit"] || [];
+export const HACKMYVM_ITEMS = hackmyvmMachines;
+
+const hmvDifficultyOrder = ["Easy", "Medium", "Hard", "Insane"];
+const hmvByDifficulty = {};
+for (const m of hackmyvmMachines) {
+  const diffKey = (m.difficulty || "general").toLowerCase();
+  if (!hmvByDifficulty[diffKey]) {
+    hmvByDifficulty[diffKey] = [];
+  }
+  hmvByDifficulty[diffKey].push({
+    id: m.id,
+    slug: m.slug,
+    name: m.machine,
+    title: m.title,
+    titleId: m.titleId,
+    tag: m.difficulty || "Boot2Root",
+    difficulty: m.difficulty,
+    services: m.services,
+    date: m.date,
+    series: "HackMyVM",
+    description: m.summary,
+    githubUrl: m.githubUrl,
+    githubUrlId: m.githubUrlId,
+    content: m.content,
+    contentId: m.contentId,
+  });
+}
+
+const hmvCategories = Array.from(
+  new Set([...hmvDifficultyOrder, ...Object.keys(hmvByDifficulty)])
+).filter((diff) => hmvByDifficulty[diff] && hmvByDifficulty[diff].length > 0);
+
+const hackmyvmFolders = hmvCategories.map((diff) => {
+  const items = hmvByDifficulty[diff] || [];
+  const label = diff.charAt(0).toUpperCase() + diff.slice(1);
+  return {
+    id: diff,
+    name: label,
+    title: `${label} Machines`,
+    status: "Active",
+    description: `${label} difficulty Boot2Root machines on HackMyVM.`,
+    tag: `${items.length} ${items.length === 1 ? "Machine" : "Machines"}`,
+    items,
+  };
+});
 
 export const WRITES_PLATFORMS = [
   {
@@ -119,6 +165,20 @@ export const WRITES_PLATFORMS = [
       `Server-side web security & Linux wargames (Bandit, Natas) covering shell navigation, permissions, LFI, SQL Injection, and command execution across ${walkthroughs.length} documented levels.`,
     folders: otwFolders,
   },
+  ...(hackmyvmMachines.length > 0
+    ? [
+      {
+        id: "hackmyvm",
+        name: "HackMyVM",
+        tag: "Boot2Root",
+        badge: `${hackmyvmMachines.length} ${hackmyvmMachines.length === 1 ? "Machine" : "Machines"}`,
+        count: hackmyvmMachines.length,
+        description:
+          `Boot2Root Linux machine walkthroughs from HackMyVM covering web exploitation, credential discovery, sudo privilege escalation, and root compromise across ${hackmyvmMachines.length} documented ${hackmyvmMachines.length === 1 ? "machine" : "machines"}.`,
+        folders: hackmyvmFolders,
+      },
+    ]
+    : []),
 ];
 
 export function getPlatformById(id) {
