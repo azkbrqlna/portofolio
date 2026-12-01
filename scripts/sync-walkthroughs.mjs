@@ -194,21 +194,22 @@ function buildHackMyVmEntries(files) {
     const parts = normalizedPath.split("/");
     const fileName = parts[parts.length - 1];
     const dirPath = parts.slice(0, -1).join("/");
-    const machineKey = (dirPath || fileName.replace(/\.md$/i, "")).toLowerCase();
+    const groupKey = (dirPath || fileName.replace(/\.md$/i, "")).toLowerCase();
+    const machineFolder = parts[parts.length - 2] || fileName.replace(/\.md$/i, "");
 
     const isIdVariant = /(?:^|[-_])id\.md$/i.test(fileName);
     const rewrittenContent = rewriteHackMyVmImages(text, dirPath);
     const encodedPath = parts.map(encodeURIComponent).join("/");
     const githubUrl = `https://github.com/azkbrqlna/Hackmyvm-Walkthrough/blob/main/${encodedPath}`;
-    const fallbackName = (parts[parts.length - 2] || fileName.replace(/\.md$/i, ""))
+    const fallbackName = machineFolder
       .replace(/[-_]+/g, " ")
       .replace(/\b\w/g, (c) => c.toUpperCase());
     const meta = extractHackMyVmMetadata(rewrittenContent, fallbackName);
 
-    if (!byMachineDir.has(machineKey)) {
-      byMachineDir.set(machineKey, { en: null, id: null, machineKey });
+    if (!byMachineDir.has(groupKey)) {
+      byMachineDir.set(groupKey, { en: null, id: null, machineFolder });
     }
-    const bucket = byMachineDir.get(machineKey);
+    const bucket = byMachineDir.get(groupKey);
     const payload = { ...meta, githubUrl, content: rewrittenContent, sourceFile: normalizedPath };
 
     if (isIdVariant) {
@@ -219,11 +220,11 @@ function buildHackMyVmEntries(files) {
   }
 
   const entries = [];
-  for (const { en, id, machineKey } of byMachineDir.values()) {
+  for (const { en, id, machineFolder } of byMachineDir.values()) {
     const primary = en || id;
     if (!primary) continue;
 
-    const slug = machineKey.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = machineFolder.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     entries.push({
       id: `hackmyvm-${slug}`,
       slug,
