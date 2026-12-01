@@ -366,6 +366,16 @@ function WritesContent() {
       ? activeItem.titleId
       : activeItem?.title;
 
+  const displayedServices =
+    hasIndonesianVersion && contentLang === "id" && activeItem?.servicesId
+      ? activeItem.servicesId
+      : activeItem?.services;
+
+  const displayedVulnerability =
+    hasIndonesianVersion && contentLang === "id" && activeItem?.vulnerabilityId
+      ? activeItem.vulnerabilityId
+      : activeItem?.vulnerability;
+
   const activeRawContent =
     hasIndonesianVersion && contentLang === "id" && activeItem?.contentId
       ? activeItem.contentId
@@ -915,66 +925,78 @@ function WritesContent() {
                 {(activeItem?.challengeUrl ||
                   activeItem?.username ||
                   activeItem?.password ||
-                  activeItem?.services ||
+                  displayedServices ||
+                  displayedVulnerability ||
                   activeItem?.date) && (
-                  <div className="py-3 sm:py-3.5 border-y border-white/[0.08] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 font-mono text-xs">
-                    {/* URL row (OverTheWire) or Services row (HackMyVM) */}
-                    {activeItem.challengeUrl ? (
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span className="text-white/40 shrink-0">URL:</span>
-                        <a
-                          href={activeItem.challengeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-sky-400 hover:underline truncate inline-flex items-center gap-1"
-                        >
-                          <span className="truncate">{activeItem.challengeUrl}</span>
-                          <ExternalLink size={10} className="opacity-70 shrink-0" />
-                        </a>
+                  <div className="py-3 sm:py-3.5 border-y border-white/[0.08] flex flex-col gap-2.5 font-mono text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                      {/* URL row (OverTheWire) or Services row (HackMyVM) */}
+                      {activeItem.challengeUrl ? (
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="text-white/40 shrink-0">URL:</span>
+                          <a
+                            href={activeItem.challengeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sky-400 hover:underline truncate inline-flex items-center gap-1"
+                          >
+                            <span className="truncate">{activeItem.challengeUrl}</span>
+                            <ExternalLink size={10} className="opacity-70 shrink-0" />
+                          </a>
+                        </div>
+                      ) : displayedServices ? (
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <span className="text-white/40 shrink-0">Services:</span>
+                          <span className="text-white/80 break-words">
+                            {displayedServices}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {/* Credentials row (OverTheWire) or Date row (HackMyVM) */}
+                      <div className="flex items-center gap-4 flex-wrap shrink-0">
+                        {activeItem.username && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-white/40">User:</span>
+                            <span className="text-white font-medium">
+                              {activeItem.username}
+                            </span>
+                            <CopyButton text={activeItem.username} />
+                          </div>
+                        )}
+
+                        {activeItem.password && (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-white/40 shrink-0">Pass:</span>
+                            <span
+                              className="text-emerald-400 font-medium truncate max-w-[130px] sm:max-w-[200px] md:max-w-none"
+                              title={activeItem.password}
+                            >
+                              {activeItem.password}
+                            </span>
+                            <CopyButton text={activeItem.password} />
+                          </div>
+                        )}
+
+                        {activeItem.date && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-white/40">Date:</span>
+                            <span className="text-white/80 font-medium">
+                              {activeItem.date}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    ) : activeItem.services ? (
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span className="text-white/40 shrink-0">Services:</span>
-                        <span className="text-white/80 truncate" title={activeItem.services}>
-                          {activeItem.services}
+                    </div>
+
+                    {displayedVulnerability && (
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className="text-white/40 shrink-0">Vulnerability:</span>
+                        <span className="text-[#d4a853] break-words">
+                          {displayedVulnerability}
                         </span>
                       </div>
-                    ) : null}
-
-                    {/* Credentials row (OverTheWire) or Date row (HackMyVM) */}
-                    <div className="flex items-center gap-4 flex-wrap shrink-0">
-                      {activeItem.username && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-white/40">User:</span>
-                          <span className="text-white font-medium">
-                            {activeItem.username}
-                          </span>
-                          <CopyButton text={activeItem.username} />
-                        </div>
-                      )}
-
-                      {activeItem.password && (
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-white/40 shrink-0">Pass:</span>
-                          <span
-                            className="text-emerald-400 font-medium truncate max-w-[130px] sm:max-w-[200px] md:max-w-none"
-                            title={activeItem.password}
-                          >
-                            {activeItem.password}
-                          </span>
-                          <CopyButton text={activeItem.password} />
-                        </div>
-                      )}
-
-                      {activeItem.date && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-white/40">Date:</span>
-                          <span className="text-white/80 font-medium">
-                            {activeItem.date}
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </div>
                 )}
 

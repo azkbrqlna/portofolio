@@ -166,6 +166,7 @@ function extractHackMyVmMetadata(text, fallbackMachine) {
   const machine = getTableField(["Machine", "Mesin"]) || fallbackMachine;
   const difficulty = getTableField(["Difficulty", "Kesulitan"]) || "General";
   const services = getTableField(["Services", "Layanan"]).replace(/`/g, "");
+  const vulnerability = getTableField(["Vulnerability", "Kerentanan"]).replace(/`/g, "");
   const date = getTableField(["Date", "Tanggal"]);
 
   // Extract first summary paragraph after leading metadata table
@@ -182,7 +183,7 @@ function extractHackMyVmMetadata(text, fallbackMachine) {
     ? firstParaLine.replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").slice(0, 220)
     : `Boot2Root walkthrough for ${machine} (${difficulty}) on HackMyVM.`;
 
-  return { title, machine, difficulty, services, date, summary };
+  return { title, machine, difficulty, services, vulnerability, date, summary };
 }
 
 function buildHackMyVmEntries(files) {
@@ -234,6 +235,9 @@ function buildHackMyVmEntries(files) {
       series: "HackMyVM",
       difficulty: primary.difficulty,
       services: primary.services,
+      servicesId: id?.services || null,
+      vulnerability: primary.vulnerability,
+      vulnerabilityId: id?.vulnerability || null,
       date: primary.date,
       summary: primary.summary,
       summaryId: id?.summary || null,
