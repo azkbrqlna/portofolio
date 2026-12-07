@@ -31,10 +31,15 @@ export default function HomePage() {
         <section id="home" className="pt-12 pb-8">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 mb-4">
             <h1
-              className="text-3xl sm:text-4xl font-serif font-semibold text-[#e8e8f0] tracking-tight leading-tight"
+              className="inline-flex items-baseline gap-2.5 text-3xl sm:text-4xl font-serif font-semibold text-[#e8e8f0] tracking-tight leading-tight"
               style={{ fontFamily: "var(--font-playfair), 'Playfair Display', Georgia, serif" }}
             >
-              Azka Bariqlana
+              <span>Azka Bariqlana</span>
+              <span
+                id="rope-start-anchor"
+                aria-hidden="true"
+                className="inline-block w-0 h-0"
+              />
             </h1>
           </div>
 

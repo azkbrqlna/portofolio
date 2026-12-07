@@ -37,10 +37,15 @@ export default function AchievementsPage() {
 
             <div className="space-y-2">
               <h1
-                className="text-3xl sm:text-4xl font-serif font-semibold text-[#e8e8f0] tracking-tight leading-tight"
+                className="inline-flex items-baseline gap-2.5 text-3xl sm:text-4xl font-serif font-semibold text-[#e8e8f0] tracking-tight leading-tight"
                 style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
               >
-                Achievements
+                <span>Achievements</span>
+                <span
+                  id="rope-start-anchor"
+                  aria-hidden="true"
+                  className="inline-block w-0 h-0"
+                />
               </h1>
               <p className="text-[15px] sm:text-base text-white/65 leading-relaxed font-sans">
                 Competitive honors, technical awards, and recognized milestones in
