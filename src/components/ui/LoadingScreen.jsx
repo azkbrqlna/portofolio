@@ -67,7 +67,7 @@ export default function LoadingScreen({ onComplete }) {
         />
 
         {/* Giant Watermark Echo in background */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-[0.06] pointer-events-none px-6">
+        <div className="absolute inset-0 flex items-center justify-center opacity-[0.11] pointer-events-none px-6">
           <span
             className="font-serif font-bold text-[clamp(2rem,12vw,9rem)] tracking-[0.12em] text-[#e8e8f0] uppercase whitespace-nowrap leading-none select-none text-center"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
@@ -104,7 +104,7 @@ export default function LoadingScreen({ onComplete }) {
         />
 
         {/* Giant Watermark Echo in background */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-[0.06] pointer-events-none px-6">
+        <div className="absolute inset-0 flex items-center justify-center opacity-[0.11] pointer-events-none px-6">
           <span
             className="font-serif font-bold text-[clamp(2rem,12vw,9rem)] tracking-[0.12em] text-[#e8e8f0] uppercase whitespace-nowrap leading-none select-none text-center"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
