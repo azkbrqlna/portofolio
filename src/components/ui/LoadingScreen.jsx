@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import TacetMark from "@/components/ui/TacetMark";
 
 export default function LoadingScreen({ onComplete }) {
   const [progress, setProgress] = useState(0);
   const [isOpening, setIsOpening] = useState(false);
-  const [fadeOutContent, setFadeOutContent] = useState(false);
+  const [fadeOutCounter, setFadeOutCounter] = useState(false);
 
   useEffect(() => {
     // Smooth progress counter from 0 to 100
@@ -21,20 +22,20 @@ export default function LoadingScreen({ onComplete }) {
       if (pct < 100) {
         frameId = requestAnimationFrame(updateProgress);
       } else {
-        // Step 1: Fade out the typography and counter
+        // Step 1: Fade out the percentage counter
         setTimeout(() => {
-          setFadeOutContent(true);
-        }, 150);
+          setFadeOutCounter(true);
+        }, 140);
 
-        // Step 2: Open the gates (membuka ke atas dan ke bawah)
+        // Step 2: Split the Tacet Mark & open both gates simultaneously
         setTimeout(() => {
           setIsOpening(true);
-        }, 400);
+        }, 280);
 
         // Step 3: Complete opening transition and unmount
         setTimeout(() => {
           onComplete?.();
-        }, 1600);
+        }, 1450);
       }
     };
 
@@ -42,51 +43,17 @@ export default function LoadingScreen({ onComplete }) {
     return () => cancelAnimationFrame(frameId);
   }, [onComplete]);
 
-  // Spectrum frequency bars heights
-  const spectrumHeights = [
-    12, 20, 16, 28, 22, 34, 18, 30, 26, 36, 20, 32, 18, 26, 14, 22,
-  ];
+  const isResonating = progress >= 100;
 
   return (
     <div className="fixed inset-0 z-[9999] pointer-events-none overflow-hidden select-none">
-      {/* ── TOP GATE DOOR (Opens Upward) ── */}
+      {/* ── TOP GATE DOOR (Opens Upward with Upper Half of Tacet Mark) ── */}
       <div
-        className="absolute top-0 left-0 w-full h-1/2 bg-[#0c0d12] border-b border-white/20 will-change-transform shadow-[0_20px_40px_rgba(0,0,0,0.95)] overflow-hidden"
+        className={`absolute top-0 left-0 w-full h-1/2 bg-[#0c0d12] will-change-transform overflow-hidden ${isOpening ? "border-b border-[#d4a853]/25 shadow-[0_20px_40px_rgba(0,0,0,0.95)]" : ""
+          }`}
         style={{
           transform: isOpening ? "translateY(-100%)" : "translateY(0%)",
           transition: "transform 1.1s cubic-bezier(0.85, 0, 0.15, 1)",
-          transitionDelay: "0ms",
-        }}
-      >
-        {/* Subtle dot grid on door */}
-        <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle, rgba(255,255,255,0.08) 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-        />
-
-
-        {/* Giant Watermark Echo in background to eliminate emptiness */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-[0.06] pointer-events-none px-6">
-          <span
-            className="font-serif font-bold text-[clamp(2rem,12vw,9rem)] tracking-[0.12em] text-[#e8e8f0] uppercase whitespace-nowrap leading-none select-none text-center"
-            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-          >
-            AZKBRQLNA
-          </span>
-        </div>
-      </div>
-
-      {/* ── BOTTOM GATE DOOR (Opens Downward) ── */}
-      <div
-        className="absolute bottom-0 left-0 w-full h-1/2 bg-[#0c0d12] border-t border-white/20 will-change-transform shadow-[0_-20px_40px_rgba(0,0,0,0.95)] overflow-hidden"
-        style={{
-          transform: isOpening ? "translateY(100%)" : "translateY(0%)",
-          transition: "transform 1.1s cubic-bezier(0.85, 0, 0.15, 1)",
-          transitionDelay: "70ms", // Physical gate stagger
         }}
       >
         {/* Subtle dot grid on door */}
@@ -105,55 +72,60 @@ export default function LoadingScreen({ onComplete }) {
             className="font-serif font-bold text-[clamp(2rem,12vw,9rem)] tracking-[0.12em] text-[#e8e8f0] uppercase whitespace-nowrap leading-none select-none text-center"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
           >
-            DEVELOPER
+            AZKBRQLNA
           </span>
         </div>
-      </div>
 
-      {/* ── HORIZONTAL CALIBRATED LASER SEAM TRACK ── */}
-      <div
-        className="absolute top-1/2 left-0 right-0 z-10 -translate-y-1/2 pointer-events-none transition-opacity duration-300"
-        style={{
-          opacity: isOpening ? 0 : 1,
-        }}
-      >
-        {/* Baseline ruler track */}
-        <div className="relative w-full h-[1px] bg-white/15">
-          {/* Active progress bar with bright white glow */}
-          <div
-            className="absolute top-0 left-0 h-[2px] -translate-y-[0.5px] bg-white shadow-[0_0_14px_rgba(255,255,255,0.9)] transition-all duration-75 ease-out"
-            style={{
-              width: `${progress}%`,
-            }}
-          >
-            {/* Glowing laser head bead */}
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-2 h-2 rounded-full bg-white shadow-[0_0_12px_#fff]" />
-          </div>
-
-          {/* Precision ruler ticks across the screen */}
-          <div className="absolute inset-x-0 -top-1.5 flex justify-between px-4 sm:px-12 pointer-events-none opacity-40">
-            {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((tick) => (
-              <div key={tick} className="flex flex-col items-center">
-                <div
-                  className={`w-[1px] bg-white ${tick % 25 === 0 ? "h-3 bg-white/70" : "h-1.5 bg-white/30"
-                    }`}
-                />
-                {tick % 25 === 0 && (
-                  <span className="font-mono text-[8px] text-white/50 mt-1 select-none hidden sm:block">
-                    {tick}
-                  </span>
-                )}
-              </div>
-            ))}
+        {/* Upper Half of Tacet Mark (clipped cleanly at door bottom edge) */}
+        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10 pointer-events-none">
+          <div className="w-[220px] sm:w-[320px] md:w-[400px] aspect-[539/209]">
+            <TacetMark progress={progress} isResonating={isResonating} />
           </div>
         </div>
       </div>
 
-      {/* ── FOREGROUND CONTENT ── */}
+      {/* ── BOTTOM GATE DOOR (Opens Downward with Lower Half of Tacet Mark) ── */}
+      <div
+        className={`absolute bottom-0 left-0 w-full h-1/2 bg-[#0c0d12] will-change-transform overflow-hidden ${isOpening ? "border-t border-[#d4a853]/25 shadow-[0_-20px_40px_rgba(0,0,0,0.95)]" : ""
+          }`}
+        style={{
+          transform: isOpening ? "translateY(100%)" : "translateY(0%)",
+          transition: "transform 1.1s cubic-bezier(0.85, 0, 0.15, 1)",
+        }}
+      >
+        {/* Subtle dot grid on door */}
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(255,255,255,0.08) 1px, transparent 1px)",
+            backgroundSize: "28px 28px",
+          }}
+        />
+
+        {/* Giant Watermark Echo in background */}
+        <div className="absolute inset-0 flex items-center justify-center opacity-[0.06] pointer-events-none px-6">
+          <span
+            className="font-serif font-bold text-[clamp(2rem,12vw,9rem)] tracking-[0.12em] text-[#e8e8f0] uppercase whitespace-nowrap leading-none select-none text-center"
+            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+          >
+            NOTHSPEC
+          </span>
+        </div>
+
+        {/* Lower Half of Tacet Mark (clipped cleanly at door top edge) */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
+          <div className="w-[220px] sm:w-[320px] md:w-[400px] aspect-[539/209]">
+            <TacetMark progress={progress} isResonating={isResonating} />
+          </div>
+        </div>
+      </div>
+
+      {/* ── FOREGROUND COUNTER ── */}
       <div
         className="absolute inset-0 z-20 flex flex-col justify-end p-6 sm:p-12 pointer-events-none transition-opacity duration-300"
         style={{
-          opacity: fadeOutContent ? 0 : 1,
+          opacity: fadeOutCounter ? 0 : 1,
         }}
       >
         <div className="flex items-end justify-end font-mono">
