@@ -78,7 +78,7 @@ export default function LoadingScreen({ onComplete }) {
 
         {/* Upper Half of Tacet Mark (clipped cleanly at door bottom edge) */}
         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10 pointer-events-none">
-          <div className="w-[220px] sm:w-[320px] md:w-[400px] aspect-[539/209]">
+          <div className="w-[310px] sm:w-[500px] md:w-[660px] lg:w-[760px] aspect-[920/195]">
             <TacetMark progress={progress} isResonating={isResonating} />
           </div>
         </div>
@@ -115,7 +115,7 @@ export default function LoadingScreen({ onComplete }) {
 
         {/* Lower Half of Tacet Mark (clipped cleanly at door top edge) */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
-          <div className="w-[220px] sm:w-[320px] md:w-[400px] aspect-[539/209]">
+          <div className="w-[310px] sm:w-[500px] md:w-[660px] lg:w-[760px] aspect-[920/195]">
             <TacetMark progress={progress} isResonating={isResonating} />
           </div>
         </div>
